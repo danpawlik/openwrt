@@ -262,22 +262,25 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
  int mtk_foe_entry_set_queue(struct mtk_eth *eth, struct mtk_foe_entry *entry,
  			    unsigned int queue)
  {
-@@ -522,6 +702,22 @@ mtk_flow_entry_match(struct mtk_eth *eth
+@@ -522,6 +702,25 @@ mtk_flow_entry_match(struct mtk_eth *eth
  }
  
  static void
 +__mtk_foe_entry_unbind(struct mtk_ppe *ppe, struct mtk_flow_entry *entry)
 +{
 +	struct mtk_foe_entry *hwe;
++	int state;
 +
 +	if (entry->hash == 0xffff)
 +		return;
 +
 +	hwe = mtk_foe_get_entry(ppe, entry->hash);
++	state = FIELD_GET(MTK_FOE_IB1_STATE, hwe->ib1);
 +	hwe->ib1 &= ~MTK_FOE_IB1_STATE;
 +	hwe->ib1 |= FIELD_PREP(MTK_FOE_IB1_STATE, MTK_FOE_STATE_INVALID);
 +	dma_wmb();
-+	mtk_ppe_cache_clear(ppe);
++	if (state == MTK_FOE_STATE_BIND)
++		mtk_ppe_cache_clear(ppe);
 +	entry->hash = 0xffff;
 +}
 +
@@ -285,17 +288,28 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
  __mtk_foe_entry_clear(struct mtk_ppe *ppe, struct mtk_flow_entry *entry,
  		      bool set_state)
  {
-@@ -536,14 +732,8 @@ __mtk_foe_entry_clear(struct mtk_ppe *pp
+@@ -651,7 +651,6 @@
+ 		      bool set_state)
+ {
+ 	struct hlist_node *tmp;
+-	int state;
+ 
+ 	if (entry->type == MTK_FLOW_TYPE_L2) {
+ 		rhashtable_remove_fast(&ppe->l2_flows, &entry->l2_node,
+@@ -662,17 +661,8 @@
  		return;
  	}
  
 -	if (entry->hash != 0xffff && set_state) {
 -		struct mtk_foe_entry *hwe = mtk_foe_get_entry(ppe, entry->hash);
 -
+-		state = FIELD_GET(MTK_FOE_IB1_STATE, hwe->ib1);
+-
 -		hwe->ib1 &= ~MTK_FOE_IB1_STATE;
 -		hwe->ib1 |= FIELD_PREP(MTK_FOE_IB1_STATE, MTK_FOE_STATE_INVALID);
 -		dma_wmb();
--		mtk_ppe_cache_clear(ppe);
+-		if (state == MTK_FOE_STATE_BIND)
+-			mtk_ppe_cache_clear(ppe);
 -	}
 +	if (set_state)
 +		__mtk_foe_entry_unbind(ppe, entry);
@@ -494,14 +508,13 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
  	struct mtk_foe_entry data;
  	struct rhash_head node;
  	unsigned long cookie;
-@@ -357,10 +372,12 @@ int mtk_ppe_stop(struct mtk_ppe *ppe);
+@@ -357,9 +372,11 @@ int mtk_ppe_stop(struct mtk_ppe *ppe);
  int mtk_ppe_prepare_reset(struct mtk_ppe *ppe);
  struct mtk_foe_accounting *mtk_ppe_mib_entry_read(struct mtk_ppe *ppe, u16 index);
  
 -void __mtk_ppe_check_skb(struct mtk_ppe *ppe, struct sk_buff *skb, u16 hash);
 +void __mtk_ppe_check_skb(struct mtk_ppe *ppe, struct sk_buff *skb, u16 hash,
 +			 int rx_wed_index, u16 rx_wcid);
- 
  static inline void
 -mtk_ppe_check_skb(struct mtk_ppe *ppe, struct sk_buff *skb, u16 hash)
 +mtk_ppe_check_skb(struct mtk_ppe *ppe, struct sk_buff *skb, u16 hash,
