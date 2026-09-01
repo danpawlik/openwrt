@@ -9,10 +9,10 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=bridger
 PKG_SOURCE_PROTO:=git
-PKG_SOURCE_URL=https://github.com/danpawlik/bridger
-PKG_SOURCE_DATE:=2026-10-27
-PKG_SOURCE_VERSION:=4b63ed47f31d354bf389219d5df217f20bb97f15
-# PKG_MIRROR_HASH:=480047262ad886699f8abd8b25a8c292b190648d0098d207c2d1e260d0e97ab2
+PKG_SOURCE_URL=https://github.com/nbd168/bridger
+PKG_SOURCE_DATE:=2026-11-22
+PKG_SOURCE_VERSION:=8c0806b72d3fc69a1c3a020ee98e9ecdbeca07c6
+PKG_MIRROR_HASH:=d46b5b0c7584003b01fffc27cd9ca74f06caf0d46194c8b777c7b55a376adfba
 
 PKG_LICENSE:=GPL-2.0
 PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
@@ -43,6 +43,7 @@ CMAKE_OPTIONS += \
 
 define Build/Compile
 	$(call CompileBPF,$(PKG_BUILD_DIR)/bridger-bpf.c)
+	$(call CompileBPF,$(PKG_BUILD_DIR)/bridger-mat-bpf.c)
 	$(Build/Compile/Default)
 endef
 
@@ -53,6 +54,7 @@ define Package/bridger/install
 		$(1)/lib/bpf \
 		$(1)/usr/sbin
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/bridger-bpf.o $(1)/lib/bpf
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/bridger-mat-bpf.o $(1)/lib/bpf
 	$(INSTALL_BIN) \
 		$(PKG_INSTALL_DIR)/usr/bin/bridger \
 		$(1)/usr/sbin/
