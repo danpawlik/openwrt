@@ -16,7 +16,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
  create mode 100644 net/netfilter/xt_FLOWOFFLOAD.c
 --- a/include/net/netfilter/nf_flow_table.h
 +++ b/include/net/netfilter/nf_flow_table.h
-@@ -338,6 +338,11 @@
+@@ -341,6 +341,11 @@
  
  void flow_offload_teardown(struct flow_offload *flow);
  
@@ -104,7 +104,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
  		      void (*iter)(struct nf_flowtable *flowtable,
  				   struct flow_offload *flow, void *data),
  		      void *data)
-@@ -654,6 +652,7 @@
+@@ -724,6 +722,7 @@
  		nf_flow_offload_stats(flow_table, flow);
  	}
  }
