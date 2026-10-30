@@ -28,6 +28,23 @@ Combine the following patches without changing their final source:
 
 Signed-off-by: Shi Jiayang <shi05275@163.com>
 ---
+--- a/Documentation/devicetree/bindings/net/pcs/mediatek,usxgmii.yaml
++++ b/Documentation/devicetree/bindings/net/pcs/mediatek,usxgmii.yaml
+@@ -36,6 +36,14 @@
+     items:
+       - description: XFI reset
+ 
++  mediatek,force-fixed-10g:
++    type: boolean
++    description:
++      The USXGMII link runs at a fixed 10G without in-band autonegotiation,
++      as on a trunk to an external switch. The PCS then polls the link and
++      reconfigures the SerDes until it comes up with a valid equalizer
++      setting.
++
+ required:
+   - compatible
+   - reg
 --- a/drivers/net/pcs/pcs-mtk-usxgmii.c
 +++ b/drivers/net/pcs/pcs-mtk-usxgmii.c
 @@ -16,6 +16,7 @@
@@ -38,7 +55,7 @@ Signed-off-by: Shi Jiayang <shi05275@163.com>
  #include <linux/phylink.h>
  #include <linux/platform_device.h>
  #include <linux/rtnetlink.h>
-@@ -89,6 +90,10 @@ struct mtk_usxgmii_pcs {
+@@ -89,6 +90,10 @@
  	struct fwnode_handle		*fwnode;
  	phy_interface_t			interface;
  	unsigned int			neg_mode;
@@ -49,7 +66,7 @@ Signed-off-by: Shi Jiayang <shi05275@163.com>
  	struct list_head		node;
  };
  
-@@ -107,12 +112,55 @@ static void mtk_m32(struct mtk_usxgmii_p
+@@ -107,12 +112,55 @@
  	iowrite32(val, mpcs->base + reg);
  }
  
@@ -107,7 +124,7 @@ Signed-off-by: Shi Jiayang <shi05275@163.com>
  {
  	reset_control_assert(mpcs->reset);
  	udelay(100);
-@@ -162,7 +210,13 @@ static int mtk_usxgmii_pcs_config(struct
+@@ -162,7 +210,13 @@
  	int ret;
  
  	if (interface == PHY_INTERFACE_MODE_USXGMII) {
@@ -122,7 +139,7 @@ Signed-off-by: Shi Jiayang <shi05275@163.com>
  		link_timer = FIELD_PREP(USXGMII_LINK_TIMER_IDLE_DETECT, 0x7B) |
  			     FIELD_PREP(USXGMII_LINK_TIMER_COMP_ACK_DETECT, 0x7B) |
  			     FIELD_PREP(USXGMII_LINK_TIMER_AN_RESTART, 0x7B);
-@@ -190,17 +244,21 @@ static int mtk_usxgmii_pcs_config(struct
+@@ -190,17 +244,21 @@
  
  	adapt_mode |= FIELD_PREP(USXGMII_RATE_ADAPT_MODE, USXGMII_RATE_ADAPT_MODE_X1);
  
@@ -146,7 +163,7 @@ Signed-off-by: Shi Jiayang <shi05275@163.com>
  
  	/* Setup USXGMII AN ctrl */
  	mtk_m32(mpcs, RG_PCS_AN_CTRL0,
-@@ -247,6 +305,8 @@ static int mtk_usxgmii_pcs_config(struct
+@@ -247,6 +305,8 @@
  	/* Setup PMA/PMD */
  	phy_set_mode_ext(mpcs->xfi_tphy, PHY_MODE_ETHERNET, interface);
  
@@ -155,7 +172,7 @@ Signed-off-by: Shi Jiayang <shi05275@163.com>
  	return mode_changed;
  }
  
-@@ -317,22 +377,43 @@ static void mtk_usxgmii_pcs_get_an_state
+@@ -317,22 +377,43 @@
  	phylink_decode_usxgmii_word(state, lpa);
  }
  
@@ -208,7 +225,7 @@ Signed-off-by: Shi Jiayang <shi05275@163.com>
  
  	/* Continuously repeat re-configuration sequence until link comes up */
  	if (!state->link) {
-@@ -341,17 +422,16 @@ static void mtk_usxgmii_pcs_get_state(st
+@@ -341,17 +422,16 @@
  		return;
  	}
  
@@ -229,7 +246,7 @@ Signed-off-by: Shi Jiayang <shi05275@163.com>
  }
  
  static void mtk_usxgmii_pcs_link_up(struct phylink_pcs *pcs, unsigned int neg_mode,
-@@ -359,16 +439,58 @@ static void mtk_usxgmii_pcs_link_up(stru
+@@ -359,16 +439,58 @@
  				    int speed, int duplex)
  {
  	struct mtk_usxgmii_pcs *mpcs = pcs_to_mtk_usxgmii_pcs(pcs);
@@ -293,7 +310,7 @@ Signed-off-by: Shi Jiayang <shi05275@163.com>
  }
  
  static int mtk_usxgmii_pcs_enable(struct phylink_pcs *pcs)
-@@ -377,6 +499,9 @@ static int mtk_usxgmii_pcs_enable(struct
+@@ -377,6 +499,9 @@
  
  	phy_power_on(mpcs->xfi_tphy);
  
@@ -303,7 +320,7 @@ Signed-off-by: Shi Jiayang <shi05275@163.com>
  	return 0;
  }
  
-@@ -384,6 +509,8 @@ static void mtk_usxgmii_pcs_disable(stru
+@@ -384,6 +509,8 @@
  {
  	struct mtk_usxgmii_pcs *mpcs = pcs_to_mtk_usxgmii_pcs(pcs);
  
@@ -312,7 +329,7 @@ Signed-off-by: Shi Jiayang <shi05275@163.com>
  	mpcs->interface = PHY_INTERFACE_MODE_NA;
  	mpcs->neg_mode = -1;
  
-@@ -435,6 +562,11 @@ static int mtk_usxgmii_probe(struct plat
+@@ -441,6 +568,11 @@
  	mpcs->pcs.poll = true;
  	mpcs->interface = PHY_INTERFACE_MODE_NA;
  	mpcs->neg_mode = -1;
@@ -322,61 +339,8 @@ Signed-off-by: Shi Jiayang <shi05275@163.com>
 +	mutex_init(&mpcs->regmap_lock);
 +	INIT_DELAYED_WORK(&mpcs->link_poll, mtk_usxgmii_pcs_link_poll);
  	mpcs->fwnode = fwnode_handle_get(dev_fwnode(dev));
- 
- 	__set_bit(PHY_INTERFACE_MODE_5GBASER, mpcs->pcs.supported_interfaces);
---- /dev/null
-+++ b/include/linux/phy/phy-mtk-xfi-tphy.h
-@@ -0,0 +1,33 @@
-+/* SPDX-License-Identifier: GPL-2.0 */
-+/*
-+ * Copyright (C) 2025 MediaTek Inc.
-+ */
-+
-+#ifndef __LINUX_PHY_MTK_XFI_TPHY_H
-+#define __LINUX_PHY_MTK_XFI_TPHY_H
-+
-+#include <linux/clk.h>
-+#include <linux/types.h>
-+
-+struct device;
-+struct reset_control;
-+
-+#define MTK_XFI_TPHY_NUM_CLOCKS		2
-+
-+/**
-+ * struct mtk_xfi_tphy - run-time data of the XFI phy instance
-+ * @base: IO memory area to access phy registers.
-+ * @dev: Kernel device used to output prefixed debug info.
-+ * @reset: Reset control corresponding to the phy instance.
-+ * @clocks: All clocks required for the phy to operate.
-+ * @da_war: Enables work-around for 10GBase-R mode.
-+ */
-+struct mtk_xfi_tphy {
-+	void __iomem		*base;
-+	struct device		*dev;
-+	struct reset_control	*reset;
-+	struct clk_bulk_data	clocks[MTK_XFI_TPHY_NUM_CLOCKS];
-+	bool			da_war;
-+};
-+
-+#endif /* __LINUX_PHY_MTK_XFI_TPHY_H */
---- a/Documentation/devicetree/bindings/net/pcs/mediatek,usxgmii.yaml
-+++ b/Documentation/devicetree/bindings/net/pcs/mediatek,usxgmii.yaml
-@@ -36,6 +36,14 @@ properties:
-     items:
-       - description: XFI reset
- 
-+  mediatek,force-fixed-10g:
-+    type: boolean
-+    description:
-+      The USXGMII link runs at a fixed 10G without in-band autonegotiation,
-+      as on a trunk to an external switch. The PCS then polls the link and
-+      reconfigures the SerDes until it comes up with a valid equalizer
-+      setting.
-+
- required:
-   - compatible
-   - reg
+ 	ret = devm_add_action_or_reset(dev, mtk_usxgmii_fwnode_put, mpcs->fwnode);
+ 	if (ret)
 --- a/drivers/phy/mediatek/phy-mtk-xfi-tphy.c
 +++ b/drivers/phy/mediatek/phy-mtk-xfi-tphy.c
 @@ -18,11 +18,10 @@
@@ -415,3 +379,39 @@ Signed-off-by: Shi Jiayang <shi05275@163.com>
   * mtk_xfi_tphy_setup() - Setup phy for specified interface mode.
   * @xfi_tphy: XFI phy instance.
   * @interface: Ethernet interface mode
+--- /dev/null
++++ b/include/linux/phy/phy-mtk-xfi-tphy.h
+@@ -0,0 +1,33 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * Copyright (C) 2025 MediaTek Inc.
++ */
++
++#ifndef __LINUX_PHY_MTK_XFI_TPHY_H
++#define __LINUX_PHY_MTK_XFI_TPHY_H
++
++#include <linux/clk.h>
++#include <linux/types.h>
++
++struct device;
++struct reset_control;
++
++#define MTK_XFI_TPHY_NUM_CLOCKS		2
++
++/**
++ * struct mtk_xfi_tphy - run-time data of the XFI phy instance
++ * @base: IO memory area to access phy registers.
++ * @dev: Kernel device used to output prefixed debug info.
++ * @reset: Reset control corresponding to the phy instance.
++ * @clocks: All clocks required for the phy to operate.
++ * @da_war: Enables work-around for 10GBase-R mode.
++ */
++struct mtk_xfi_tphy {
++	void __iomem		*base;
++	struct device		*dev;
++	struct reset_control	*reset;
++	struct clk_bulk_data	clocks[MTK_XFI_TPHY_NUM_CLOCKS];
++	bool			da_war;
++};
++
++#endif /* __LINUX_PHY_MTK_XFI_TPHY_H */
