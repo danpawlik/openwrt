@@ -1,0 +1,85 @@
+From 8a8a74703559c26f215276cf7110dce41f9b2d60 Mon Sep 17 00:00:00 2001
+From: Daniel Pawlik <pawlik.dan@gmail.com>
+Date: Fri, 4 Dec 2026 14:00:00 +0100
+Subject: [PATCH] net: phy: realtek: add LED support for RTL8261N
+
+The RTL8261C/D LED callbacks are only wired to the RTL8261C/CE driver
+entries. Some Gemtek W1700K units ship with an RTL8261N (PHY ID
+0x001ccaf3) on their 10G ports instead, so the lan2/wan LED nodes in
+the DTS register no LED class devices on those units.
+
+The RTL8261N uses the same VEND2 LED register block, but its driver
+entry is probed by rtl826x_probe(), which allocates struct rtl826x_priv
+rather than struct rtl8261x_priv. Reusing the RTL8261C/D callbacks
+directly would store the cached LED polarity in the wrong structure.
+Add the polarity cache to struct rtl826x_priv and wire the RTL8261N
+entry through thin wrappers around the shared _common() helpers.
+
+Signed-off-by: Daniel Pawlik <pawlik.dan@gmail.com>
+---
+ drivers/net/phy/realtek/realtek.h      |    5 +++++
+ drivers/net/phy/realtek/realtek_main.c |   32 ++++++++++++++++++++++++++++++++
+ 2 files changed, 37 insertions(+)
+
+--- a/drivers/net/phy/realtek/realtek.h
++++ b/drivers/net/phy/realtek/realtek.h
+@@ -15,6 +15,11 @@
+ 	struct delayed_work sds_work;
+ 	bool sds_work_disabled;
+ 	unsigned int sds_retries;
++	/* LCR7's polarity bit doubles as the manual on/off level in
++	 * led_brightness_set(), so the configured polarity is kept here
++	 * to restore it whenever hardware control is set up again.
++	 */
++	u8 led_active_low;
+ };
+ 
+ int rtl822x_hwmon_init(struct phy_device *phydev);
+--- a/drivers/net/phy/realtek/realtek_main.c
++++ b/drivers/net/phy/realtek/realtek_main.c
+@@ -2553,6 +2553,33 @@
+ 					     &priv->led_active_low);
+ }
+ 
++static int rtl8261n_led_hw_control_set(struct phy_device *phydev, u8 index,
++				       unsigned long rules)
++{
++	struct rtl826x_priv *priv = phydev->priv;
++
++	return rtl8261x_led_hw_control_set_common(phydev, index, rules,
++					     &priv->led_active_low);
++}
++
++static int rtl8261n_led_brightness_set(struct phy_device *phydev, u8 index,
++				       enum led_brightness value)
++{
++	struct rtl826x_priv *priv = phydev->priv;
++
++	return rtl8261x_led_brightness_set_common(phydev, index, value,
++					       &priv->led_active_low);
++}
++
++static int rtl8261n_led_polarity_set(struct phy_device *phydev, int index,
++				     unsigned long modes)
++{
++	struct rtl826x_priv *priv = phydev->priv;
++
++	return rtl8261x_led_polarity_set_common(phydev, index, modes,
++					     &priv->led_active_low);
++}
++
+ static int rtl822xb_led_hw_is_supported(struct phy_device *phydev, u8 index,
+ 					unsigned long rules)
+ {
+@@ -4261,6 +4288,11 @@
+ 		.get_wol        = rtl826x_get_wol,
+ 		.get_tunable    = rtl826x_get_tunable,
+ 		.set_tunable    = rtl826x_set_tunable,
++		.led_brightness_set	= rtl8261n_led_brightness_set,
++		.led_hw_is_supported	= rtl8261x_led_hw_is_supported,
++		.led_hw_control_get	= rtl8261x_led_hw_control_get,
++		.led_hw_control_set	= rtl8261n_led_hw_control_set,
++		.led_polarity_set	= rtl8261n_led_polarity_set,
+ 	}, {
+ 		PHY_ID_MATCH_EXACT(RTL_8264),
+ 		.name           = "RTL8264 10Gbps PHY",
