@@ -31,6 +31,12 @@ The callbacks are wired to the RTL8261C_CG and RTL8261CE_CG entries,
 which between them cover the parts this was tested on. RTL8261D_VM is
 left out for lack of hardware.
 
+The callbacks that use the cached polarity are split into _common()
+helpers, which take a pointer to the polarity bitmap, and thin wrappers
+that pass the field from struct rtl8261x_priv. Driver entries whose
+probe allocates a different private struct can then reuse the helpers
+with their own field.
+
 Tested on a Gemtek W1700K (Airoha AN7581) with an RTL8261CE: index 2
 drives a yellow and index 3 a green LED on each 10G port. Under hardware
 control the link speed bits, the activity blink and the combined
@@ -43,6 +49,7 @@ Signed-off-by: Chad Monroe <chad@monroe.io>
 Co-developed-by: Simon Polack <spolack+git@mailbox.org>
 Signed-off-by: Simon Polack <spolack+git@mailbox.org>
 Assisted-by: LLM
+Signed-off-by: Daniel Pawlik <pawlik.dan@gmail.com>
 ---
 
 --- a/drivers/net/phy/realtek/realtek_main.c
@@ -71,7 +78,7 @@ Assisted-by: LLM
  
  #define RTL8261C_CE_FW_NAME	"rtl_nic/rtl8261c.bin"
  MODULE_FIRMWARE(RTL8261C_CE_FW_NAME);
-@@ -322,6 +326,11 @@ struct rtl821x_priv {
+@@ -322,6 +326,11 @@
  struct rtl8261x_priv {
  	const char *fw_name;
  	bool fw_loaded;
@@ -83,7 +90,7 @@ Assisted-by: LLM
  };
  
  struct rtl822x_priv {
-@@ -2271,6 +2280,215 @@ static int rtl822xb_led_brightness_set(s
+@@ -2271,6 +2280,245 @@
  					  RTL822X_VND2_LED_POLAR(index));
  }
  
@@ -167,10 +174,11 @@ Assisted-by: LLM
 +	return 0;
 +}
 +
-+static int rtl8261x_led_hw_control_set(struct phy_device *phydev, u8 index,
-+				       unsigned long rules)
++static int rtl8261x_led_hw_control_set_common(struct phy_device *phydev,
++					     u8 index,
++					     unsigned long rules,
++					     u8 *active_low)
 +{
-+	struct rtl8261x_priv *priv = phydev->priv;
 +	u16 lcr7 = RTL822X_VND2_LED_EN(index);
 +	u16 val = 0;
 +	bool act;
@@ -220,7 +228,7 @@ Assisted-by: LLM
 +	/* Enable the output and restore the configured polarity, which
 +	 * led_brightness_set() may have used as a level.
 +	 */
-+	if (priv->led_active_low & BIT(index))
++	if (*active_low & BIT(index))
 +		lcr7 |= RTL822X_VND2_LED_POLAR(index);
 +
 +	return phy_modify_mmd(phydev, MDIO_MMD_VEND2, RTL822X_VND2_LCR7,
@@ -228,12 +236,22 @@ Assisted-by: LLM
 +			      RTL822X_VND2_LED_POLAR(index), lcr7);
 +}
 +
-+static int rtl8261x_led_brightness_set(struct phy_device *phydev, u8 index,
-+				       enum led_brightness value)
++static int rtl8261x_led_hw_control_set(struct phy_device *phydev, u8 index,
++				       unsigned long rules)
 +{
 +	struct rtl8261x_priv *priv = phydev->priv;
++
++	return rtl8261x_led_hw_control_set_common(phydev, index, rules,
++					     &priv->led_active_low);
++}
++
++static int rtl8261x_led_brightness_set_common(struct phy_device *phydev,
++					      u8 index,
++					      enum led_brightness value,
++					      u8 *active_low)
++{
 +	u16 lcr7 = RTL822X_VND2_LED_EN(index);
-+	bool active_low, on;
++	bool low, on;
 +	int ret;
 +
 +	if (index >= RTL8261X_LED_COUNT)
@@ -254,9 +272,9 @@ Assisted-by: LLM
 +	/* With no link condition selected the output sits at its idle
 +	 * level, so inverting the polarity turns the LED on.
 +	 */
-+	active_low = priv->led_active_low & BIT(index);
++	low = *active_low & BIT(index);
 +	on = value != LED_OFF;
-+	if (on != active_low)
++	if (on != low)
 +		lcr7 |= RTL822X_VND2_LED_POLAR(index);
 +
 +	return phy_modify_mmd(phydev, MDIO_MMD_VEND2, RTL822X_VND2_LCR7,
@@ -264,11 +282,21 @@ Assisted-by: LLM
 +			      RTL822X_VND2_LED_POLAR(index), lcr7);
 +}
 +
-+static int rtl8261x_led_polarity_set(struct phy_device *phydev, int index,
-+				     unsigned long modes)
++static int rtl8261x_led_brightness_set(struct phy_device *phydev, u8 index,
++				       enum led_brightness value)
 +{
 +	struct rtl8261x_priv *priv = phydev->priv;
-+	bool active_low = false;
++
++	return rtl8261x_led_brightness_set_common(phydev, index, value,
++					       &priv->led_active_low);
++}
++
++static int rtl8261x_led_polarity_set_common(struct phy_device *phydev,
++					     int index,
++					     unsigned long modes,
++					     u8 *active_low)
++{
++	bool low = false;
 +	u32 mode;
 +
 +	if (index >= RTL8261X_LED_COUNT)
@@ -277,7 +305,7 @@ Assisted-by: LLM
 +	for_each_set_bit(mode, &modes, __PHY_LED_MODES_NUM) {
 +		switch (mode) {
 +		case PHY_LED_ACTIVE_LOW:
-+			active_low = true;
++			low = true;
 +			break;
 +		case PHY_LED_ACTIVE_HIGH:
 +			break;
@@ -286,20 +314,29 @@ Assisted-by: LLM
 +		}
 +	}
 +
-+	if (active_low)
-+		priv->led_active_low |= BIT(index);
++	if (low)
++		*active_low |= BIT(index);
 +	else
-+		priv->led_active_low &= ~BIT(index);
++		*active_low &= ~BIT(index);
 +
 +	return phy_modify_mmd(phydev, MDIO_MMD_VEND2, RTL822X_VND2_LCR7,
 +			      RTL822X_VND2_LED_POLAR(index),
-+			      active_low ? RTL822X_VND2_LED_POLAR(index) : 0);
++			      low ? RTL822X_VND2_LED_POLAR(index) : 0);
++}
++
++static int rtl8261x_led_polarity_set(struct phy_device *phydev, int index,
++				     unsigned long modes)
++{
++	struct rtl8261x_priv *priv = phydev->priv;
++
++	return rtl8261x_led_polarity_set_common(phydev, index, modes,
++					     &priv->led_active_low);
 +}
 +
  static int rtl822xb_led_hw_is_supported(struct phy_device *phydev, u8 index,
  					unsigned long rules)
  {
-@@ -3218,6 +3436,11 @@ static struct phy_driver realtek_drvs[]
+@@ -3218,6 +3466,11 @@
  		.soft_reset		= genphy_c45_pma_soft_reset,
  		.suspend		= genphy_c45_pma_suspend,
  		.resume			= genphy_c45_pma_resume,
@@ -311,7 +348,7 @@ Assisted-by: LLM
  	}, {
  		PHY_ID_MATCH_EXACT(RTL_8261CE_CG),
  		.name			= "Realtek RTL8261CE 10Gbps PHY",
-@@ -3231,6 +3454,11 @@ static struct phy_driver realtek_drvs[]
+@@ -3231,6 +3484,11 @@
  		.soft_reset		= genphy_c45_pma_soft_reset,
  		.suspend		= genphy_c45_pma_suspend,
  		.resume			= genphy_c45_pma_resume,
