@@ -473,7 +473,7 @@ Signed-off-by: Balázs Triszka <info@balika011.hu>
  MODULE_DESCRIPTION("Realtek PHY driver");
  MODULE_AUTHOR("Johnson Leung");
  MODULE_LICENSE("GPL");
-@@ -3356,6 +3379,125 @@
+@@ -3386,6 +3409,125 @@
  	return 0;
  }
  
@@ -599,7 +599,7 @@ Signed-off-by: Balázs Triszka <info@balika011.hu>
  static int rtlgen_resume(struct phy_device *phydev)
  {
  	int ret = genphy_resume(phydev);
-@@ -3606,6 +3748,485 @@
+@@ -3636,6 +3778,485 @@
  	return genphy_read_status(phydev);
  }
  
@@ -1085,7 +1085,7 @@ Signed-off-by: Balázs Triszka <info@balika011.hu>
  static struct phy_driver realtek_drvs[] = {
  	{
  		PHY_ID_MATCH_EXACT(0x00008201),
-@@ -3976,6 +4597,108 @@
+@@ -4006,6 +4627,108 @@
  		.led_hw_control_get	= rtl8261x_led_hw_control_get,
  		.led_hw_control_set	= rtl8261x_led_hw_control_set,
  		.led_polarity_set	= rtl8261x_led_polarity_set,
