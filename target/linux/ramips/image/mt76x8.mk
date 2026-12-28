@@ -235,6 +235,19 @@ define Device/cudy_lt500-outdoor-v1
 endef
 TARGET_DEVICES += cudy_lt500-outdoor-v1
 
+define Device/cudy_lt500d-v3
+  IMAGE_SIZE := 15872k
+  DEVICE_VENDOR := Cudy
+  DEVICE_MODEL := LT500D
+  DEVICE_VARIANT := v3
+  DEVICE_PACKAGES := kmod-mt7615e kmod-mt7663-firmware-ap kmod-usb2 \
+	kmod-usb-ohci kmod-usb-net-rndis kmod-usb-net-cdc-ether \
+	kmod-usb-serial-option
+  UIMAGE_NAME := R25
+  SUPPORTED_DEVICES += R25
+endef
+TARGET_DEVICES += cudy_lt500d-v3
+
 define Device/cudy_m1200-v1
   IMAGE_SIZE := 15872k
   DEVICE_VENDOR := Cudy
